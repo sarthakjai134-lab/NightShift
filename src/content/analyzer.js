@@ -160,9 +160,10 @@ function calculateCompatibilityScore(
 }
 
 
-export function analyzeWebsite() {
-
-    const elements = document.querySelectorAll("body *");
+export function analyzeWebsite(root = document.body) {
+    const elements = root === document.body
+        ? root.querySelectorAll("*")
+        : [root, ...root.querySelectorAll("*")];
 
     const issues = [];
 
@@ -287,52 +288,77 @@ export function analyzeWebsite() {
     };
 
 }
-export function observeWebsiteChanges(callback) {
 
+export function observeWebsiteChanges(callback) {
     let timeout = null;
 
     const observer = new MutationObserver((mutations) => {
-
-        let hasNewElements = false;
+        const addedElements = [];
 
         for (const mutation of mutations) {
+            for (const node of mutation.addedNodes) {
 
-            if (mutation.addedNodes.length > 0) {
+                if (node.nodeType !== Node.ELEMENT_NODE) {
+                    continue;
+                }
 
-                hasNewElements = true;
+                addedElements.push(node);
+            }
+        }
 
-                break;
+        if (addedElements.length === 0) {
+            return;
+        }
 
+        clearTimeout(timeout);
+
+        timeout = setTimeout(() => {
+
+            // Remove nested elements if their parent is also added
+            const filteredElements = addedElements.filter((element) => {
+                return !addedElements.some((otherElement) => {
+                    return otherElement !== element &&
+                        otherElement.contains(element);
+                });
+            });
+
+            let totalScanned = 0;
+            let totalIssues = 0;
+            let totalCritical = 0;
+            let totalWarnings = 0;
+            const allIssues = [];
+
+            for (const element of filteredElements) {
+
+                const report = analyzeWebsite(element);
+
+                totalScanned += report.scannedElements;
+                totalIssues += report.detectedIssues;
+                totalCritical += report.critical;
+                totalWarnings += report.warnings;
+
+                allIssues.push(...report.elements);
             }
 
-        }
+            console.log("NightShift: Incremental Analysis Complete");
 
-        if (hasNewElements) {
+            callback({
+                url: location.href,
+                analysisScope: "new-elements",
+                scannedElements: totalScanned,
+                detectedIssues: totalIssues,
+                critical: totalCritical,
+                warnings: totalWarnings,
+                elements: allIssues.slice(0, 30)
+            });
 
-            clearTimeout(timeout);
-
-            timeout = setTimeout(() => {
-
-                console.log("NightShift: DOM changed. Re-analyzing website.");
-
-                const report = analyzeWebsite();
-
-                callback(report);
-
-            }, 500);
-
-        }
-
+        }, 500);
     });
 
     observer.observe(document.body, {
-
         childList: true,
-
         subtree: true
-
     });
 
     return observer;
-
 }
