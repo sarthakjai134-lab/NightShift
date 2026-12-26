@@ -1,163 +1,21 @@
-function parseColor(color) {
+import {
+    parseColor,
+    getLuminance,
+    getContrastRatio
+} from "./analyzer/colorAnalyzer";
 
-    const match = color.match(/rgba?\(([^)]+)\)/);
+import {
+    classifyElement,
+    getElementSelector
+} from "./analyzer/elementClassifier";
 
-    if (!match) return null;
+import {
+    calculateCompatibilityScore
+} from "./analyzer/compatibility";
+import {
+    detectCompatibilityIssue
+} from "./analyzer/compatibility";
 
-    const values = match[1].split(",").map(Number);
-
-    return {
-        r: values[0],
-        g: values[1],
-        b: values[2],
-        a: values.length === 4 ? values[3] : 1
-    };
-
-}
-
-
-function getLuminance(color) {
-
-    const channels = [color.r, color.g, color.b].map(value => {
-
-        value /= 255;
-
-        return value <= 0.04045
-            ? value / 12.92
-            : Math.pow((value + 0.055) / 1.055, 2.4);
-
-    });
-
-    return (
-        0.2126 * channels[0] +
-        0.7152 * channels[1] +
-        0.0722 * channels[2]
-    );
-
-}
-
-
-function getContrastRatio(color1, color2) {
-
-    const l1 = getLuminance(color1);
-    const l2 = getLuminance(color2);
-
-    const lighter = Math.max(l1, l2);
-    const darker = Math.min(l1, l2);
-
-    return (lighter + 0.05) / (darker + 0.05);
-
-}
-
-
-function classifyElement(element) {
-
-    const tag = element.tagName.toLowerCase();
-
-    const role = element.getAttribute("role");
-
-    const className =
-        typeof element.className === "string"
-            ? element.className.toLowerCase()
-            : "";
-
-    // Media elements
-    if (
-        ["img", "video", "canvas", "picture", "svg"].includes(tag)
-    ) {
-        return "media";
-    }
-
-    // Form elements
-    if (
-        ["input", "textarea", "select"].includes(tag)
-    ) {
-        return "form-input";
-    }
-
-    // Interactive elements
-    if (
-        tag === "button" ||
-        role === "button" ||
-        element.hasAttribute("onclick")
-    ) {
-        return "button";
-    }
-
-    // Links behaving like buttons
-    if (
-        tag === "a" &&
-        (
-            role === "button" ||
-            className.includes("button") ||
-            className.includes("btn")
-        )
-    ) {
-        return "button-link";
-    }
-
-    // Navigation
-    if (
-        tag === "nav" ||
-        role === "navigation"
-    ) {
-        return "navigation";
-    }
-
-    // Links
-    if (tag === "a") {
-        return "link";
-    }
-
-    // Editable elements
-    if (element.isContentEditable) {
-        return "editable";
-    }
-
-    // Containers
-    if (
-        ["div", "section", "article", "main", "aside"].includes(tag)
-    ) {
-        return "container";
-    }
-
-    return "other";
-
-}
-
-function calculateCompatibilityScore(
-    scannedElements,
-    critical,
-    warnings
-) {
-
-    const penalty = (critical * 12) + (warnings * 3);
-
-    const scale = Math.max(1, scannedElements / 1000);
-
-    const score = Math.max(
-        0,
-        Math.min(100, 100 - penalty / scale)
-    );
-
-    let status;
-
-    if (score >= 90) {
-        status = "Excellent";
-    } else if (score >= 75) {
-        status = "Good";
-    } else if (score >= 50) {
-        status = "Moderate";
-    } else {
-        status = "Poor";
-    }
-
-    return {
-        score: Number(score.toFixed(1)),
-        status
-    };
-
-}
 
 
 export function analyzeWebsite(root = document.body) {
@@ -200,53 +58,22 @@ export function analyzeWebsite(root = document.body) {
 
         const contrast = getContrastRatio(background, textColor);
 
-        if (luminance > 0.65) {
+        const type = classifyElement(element);
 
-            const type = classifyElement(element);
+        const issue = detectCompatibilityIssue(
+            type,
+            luminance,
+            contrast
+        );
 
-            // Ignore media elements
-            if (type === "media") continue;
-
-            let severity = "warning";
-
-            let reason = "Bright background detected";
-
-            if (contrast < 4.5) {
-
-                severity = "critical";
-
-                reason = "Poor text contrast";
-
-            } else if (type === "form-input") {
-
-                reason = "Bright form element detected";
-
-            } else if (
-                type === "button" ||
-                type === "button-link"
-            ) {
-
-                reason = "Bright interactive element detected";
-
-            } else if (type === "navigation") {
-
-                reason = "Bright navigation element detected";
-
-            } else if (type === "container") {
-
-                reason = "Bright container detected";
-
-            }
-
+        if (issue) {
             issues.push({
-
                 tag: element.tagName.toLowerCase(),
-
                 type,
-
-                severity,
-                reason,
+                severity: issue.severity,
+                reason: issue.reason,
                 id: element.id || null,
+                selector: getElementSelector(element),
                 className:
                     typeof element.className === "string"
                         ? element.className.slice(0, 150)
@@ -277,6 +104,7 @@ export function analyzeWebsite(root = document.body) {
 
     return {
         url: location.href,
+        analysisScope: root === document.body ? "full" : "incremental",
         scannedElements,
         detectedIssues: issues.length,
         critical,

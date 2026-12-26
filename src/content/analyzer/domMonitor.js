@@ -1,3 +1,7 @@
+import {
+    calculateCompatibilityScore
+} from "./compatibility";
+
 export function startDOMMonitoring(analyzeWebsite, callback) {
     let timeout = null;
     let isObserving = false;
@@ -51,6 +55,12 @@ export function startDOMMonitoring(analyzeWebsite, callback) {
         });
 
         if (totalScanned > 0 || removedElements > 0) {
+            const compatibility = calculateCompatibilityScore(
+                totalScanned,
+                critical,
+                warnings
+            );
+
             const report = {
                 url: location.href,
                 analysisScope: "incremental",
@@ -61,6 +71,8 @@ export function startDOMMonitoring(analyzeWebsite, callback) {
                 detectedIssues: totalIssues,
                 critical,
                 warnings,
+                compatibilityScore: compatibility.score,
+                compatibilityStatus: compatibility.status,
                 elements: allIssues.slice(0, 30)
             };
 
