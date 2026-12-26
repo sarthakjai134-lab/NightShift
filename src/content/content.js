@@ -6,9 +6,11 @@ import {
     exportGeneratedCSS
 } from "darkreader";
 import {
-    analyzeWebsite,
-    observeWebsiteChanges
+    analyzeWebsite
 } from "./analyzer";
+import {
+    startDOMMonitoring
+} from "./analyzer/domMonitor";
 import {
     DEFAULT_SETTINGS,
     getThemeOptions
@@ -90,11 +92,12 @@ chrome.storage.local.get(storageKey).then((result) => {
     applySettings(settings);
     console.log("NightShift Analysis:", analyzeWebsite());
 
-    observeWebsiteChanges((report) => {
-
-        console.log("NightShift Updated Analysis:", report);
-
-    });
+    const stopObserving = startDOMMonitoring(analyzeWebsite, (report) => {
+    console.log("NightShift Updated Analysis:", report);
+});
+    
+    
+    
 
 });
 
