@@ -230,8 +230,6 @@ export function captureOriginalStyles(root = document.body) {
 
             visited.add(element);
 
-            // Never overwrite the original snapshot.
-            // Dark Reader may already have transformed this element.
             if (originalStyleSnapshots.has(element)) {
                 continue;
             }
@@ -311,7 +309,6 @@ export function analyzeWebsite(
 
     }
 
-
     const shadowRoots = discoverShadowRoots(root);
 
     const scopes = [
@@ -330,7 +327,6 @@ export function analyzeWebsite(
     let index = 0;
 
     let hasElements = true;
-
 
     while (
         scannedElements < MAX_ELEMENTS &&
@@ -368,10 +364,8 @@ export function analyzeWebsite(
 
             scannedElements++;
 
-            // Read current computed styles.
             const currentStyle = getComputedStyle(element);
 
-            // Select the appropriate style source.
             const originalSnapshot =
                 originalStyleSnapshots.get(element);
 
@@ -392,8 +386,6 @@ export function analyzeWebsite(
                 continue;
             }
 
-            // Transparent backgrounds are not independently
-            // treated as compatibility problems.
             if (background.a < 0.1) {
                 continue;
             }
@@ -438,12 +430,10 @@ export function analyzeWebsite(
                         ? element.className.slice(0, 150)
                         : null,
 
-                // Colors used to detect the compatibility issue.
                 background: selectedStyle.backgroundColor,
 
                 textColor: selectedStyle.color,
 
-                // Actual currently rendered colors.
                 currentBackground: currentStyle.backgroundColor,
 
                 currentTextColor: currentStyle.color,
@@ -478,7 +468,6 @@ export function analyzeWebsite(
 
     }
 
-
     const critical = issues.filter(
         issue => issue.severity === "critical"
     ).length;
@@ -492,7 +481,6 @@ export function analyzeWebsite(
         critical,
         warnings
     );
-
 
     return {
 
@@ -535,21 +523,21 @@ export function compareAnalyses(
     const transformedIssues =
         transformedAnalysis?.allIssues || [];
 
-    const transformedElements = new Map();
+
+    // Track elements that still have compatibility issues
+    // after transformation.
+    const transformedElements = new Set();
 
     for (const issue of transformedIssues) {
 
         if (issue.element) {
-            transformedElements.set(
-                issue.element,
-                issue
-            );
+            transformedElements.add(issue.element);
         }
 
     }
 
-    const unresolvedIssues = [];
 
+    // Count original issues that disappeared after Dark Reader.
     let darkReaderResolved = 0;
 
     for (const originalIssue of originalIssues) {
@@ -560,20 +548,19 @@ export function compareAnalyses(
             continue;
         }
 
-        const transformedIssue =
-            transformedElements.get(element);
-
-        if (transformedIssue) {
-
-            unresolvedIssues.push(transformedIssue);
-
-        } else {
-
+        if (!transformedElements.has(element)) {
             darkReaderResolved++;
-
         }
 
     }
+
+
+    // Every issue in the transformed analysis is unresolved.
+    // This also includes issues that appeared only after transformation.
+    const unresolvedIssues = transformedIssues.filter(
+        issue => Boolean(issue.element)
+    );
+
 
     return {
 

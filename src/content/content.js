@@ -10,7 +10,9 @@ import {
     clearCorrections,
     getCorrectionStats,
     updateRemainingIssues,
-    reconcileCorrections
+    reconcileCorrections,
+    suspendCorrectionStyles,
+    resumeCorrectionStyles
 } from "./corrections/cssCorrectionEngine";
 
 import {
@@ -131,7 +133,6 @@ setFetchMethod(async (url) => {
     }
 
 
-    // Some HTTP statuses cannot have a response body
     const noBodyStatuses = [
         204,
         205,
@@ -187,11 +188,6 @@ function applySettings(settings = {}) {
 
     } catch (error) {
 
-        console.error(
-            "NightShift theme error:",
-            error
-        );
-
         return {
             success: false,
             error: error.message,
@@ -217,28 +213,14 @@ function startMonitoring() {
 
         report => {
 
-            console.log(
-                "NightShift Updated Analysis:",
-                report
-            );
-
-
             if (!isEnabled()) {
                 return;
             }
 
 
-            // Reconcile only the regions affected by DOM changes
-            // allIssues contains issues still unresolved after Dark Reader.
-            const stats = reconcileCorrections(
+            reconcileCorrections(
                 report.affectedRoots || [],
                 report.unresolvedIssues || report.allIssues || []
-            );
-
-
-            console.log(
-                "NightShift Dynamic Corrections:",
-                stats
             );
 
         }
@@ -253,7 +235,6 @@ async function initialize() {
 
     try {
 
-        // Load saved website settings
         const result = await chrome.storage.local.get(
             storageKey
         );
@@ -268,27 +249,17 @@ async function initialize() {
         captureOriginalStyles(document.body);
 
 
-        // Generate initial analysis using original styles
         originalAnalysis = analyzeWebsite(
             document.body,
             { styleSource: "original" }
         );
 
 
-        console.log(
-            "NightShift Original Analysis:",
-            originalAnalysis
-        );
-
-
-        // IMPORTANT:
-        // Start monitoring before enabling Dark Reader.
-        // This allows our MutationObserver to capture newly
-        // inserted elements before Dark Reader transforms them.
+        // Start monitoring before enabling Dark Reader
         startMonitoring();
 
 
-        // Apply saved settings only after monitoring starts
+        // Apply saved settings after monitoring starts
         const settingsResult = applySettings(
             currentSettings
         );
@@ -303,19 +274,9 @@ async function initialize() {
         }
 
 
-        console.log(
-            "NightShift: Initialization complete"
-        );
-
-
         return true;
 
     } catch (error) {
-
-        console.error(
-            "NightShift initialization failed:",
-            error
-        );
 
         return false;
 
@@ -331,27 +292,40 @@ const initializationPromise = initialize();
 // Perform complete compatibility analysis
 async function performAnalysis() {
 
-    // Allow Dark Reader to apply its styles
     await wait(150);
 
 
-    // Refresh the original analysis.
-    // Existing snapshots remain unchanged, while newly captured
-    // elements are included in the full-page analysis.
+    // Refresh original analysis using preserved snapshots
     originalAnalysis = analyzeWebsite(
         document.body,
         { styleSource: "original" }
     );
 
 
-    // Analyze after Dark Reader transformation
-    const transformedAnalysis = analyzeWebsite(
-        document.body,
-        { styleSource: "current" }
-    );
+    let transformedAnalysis;
 
 
-    // Compare original and transformed analyses
+    // Measure Dark Reader independently of NightShift corrections.
+    // The suspension and restoration happen synchronously,
+    // before the browser gets an opportunity to paint.
+    suspendCorrectionStyles();
+
+    try {
+
+        transformedAnalysis = analyzeWebsite(
+            document.body,
+            { styleSource: "current" }
+        );
+
+    } finally {
+
+        // Always restore NightShift correction styles.
+        resumeCorrectionStyles();
+
+    }
+
+
+    // Compare original website issues with Dark Reader results
     const comparison = compareAnalyses(
         originalAnalysis,
         transformedAnalysis
@@ -384,14 +358,13 @@ async function performAnalysis() {
     );
 
 
-    // Compare original styling against final styling
+    // Determine which issues remain after both systems
     const finalComparison = compareAnalyses(
         originalAnalysis,
         correctedAnalysis
     );
 
 
-    // Update remaining issue statistics
     updateRemainingIssues(
         finalComparison.unresolvedIssues.length
     );
@@ -426,12 +399,6 @@ async function performAnalysis() {
         corrections: getCorrectionStats()
 
     };
-
-
-    console.log(
-        "NightShift Compatibility Reports:",
-        report
-    );
 
 
     return report;
@@ -553,11 +520,6 @@ chrome.runtime.onMessage.addListener(
                     sendResponse(report);
 
                 } catch (error) {
-
-                    console.error(
-                        "NightShift analysis failed:",
-                        error
-                    );
 
                     sendResponse({
 

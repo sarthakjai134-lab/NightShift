@@ -5,6 +5,7 @@ const corrections = new Map();
 const correctionStyles = new Map();
 
 let nextCorrectionId = 1;
+let correctionStylesSuspended = false;
 
 const correctionStats = {
     darkReaderResolved: 0,
@@ -188,9 +189,11 @@ function getCorrectionStyle(root) {
         "true"
     );
 
-    container.appendChild(style);
-
     correctionStyles.set(root, style);
+
+    if (!correctionStylesSuspended) {
+        container.appendChild(style);
+    }
 
     return style;
 
@@ -290,11 +293,56 @@ function updateStylesheet() {
 
         const style = getCorrectionStyle(root);
 
-        if (style) {
-            style.textContent = rules.join("\n");
+        if (!style) {
+            return;
+        }
+
+        style.textContent = rules.join("\n");
+
+        if (!correctionStylesSuspended) {
+
+            const container = getStyleContainer(root);
+
+            if (
+                container &&
+                !style.isConnected
+            ) {
+                container.appendChild(style);
+            }
+
         }
 
     });
+
+}
+
+
+// Temporarily remove NightShift correction stylesheets
+export function suspendCorrectionStyles() {
+
+    if (correctionStylesSuspended) {
+        return;
+    }
+
+    correctionStylesSuspended = true;
+
+    correctionStyles.forEach(style => {
+        style.remove();
+    });
+
+}
+
+
+// Restore NightShift correction stylesheets
+export function resumeCorrectionStyles() {
+
+    if (!correctionStylesSuspended) {
+        return;
+    }
+
+    correctionStylesSuspended = false;
+
+    updateStylesheet();
 
 }
 
@@ -322,14 +370,12 @@ function addCorrections(issues) {
             continue;
         }
 
-
         const marker = assignMarker(element);
 
         const css = generateCorrection(
             issue,
             marker.token
         );
-
 
         corrections.set(element, {
 
@@ -396,7 +442,6 @@ export function applyCorrections(
         return getCorrectionStats();
     }
 
-
     if (replace) {
 
         const transformedElements = new Set(
@@ -404,7 +449,6 @@ export function applyCorrections(
                 .map(issue => issue?.element)
                 .filter(Boolean)
         );
-
 
         correctionStats.darkReaderResolved =
             originalIssues.filter(issue => {
@@ -418,21 +462,13 @@ export function applyCorrections(
 
     }
 
-
-    // Preserve existing corrections.
-    // Only remove entries belonging to disconnected elements.
     pruneDisconnectedElements();
 
-
-    // Add newly detected unresolved issues.
     addCorrections(transformedIssues);
-
 
     updateStylesheet();
 
-
     correctionStats.nightShiftApplied = corrections.size;
-
 
     return getCorrectionStats();
 
@@ -452,10 +488,7 @@ export function reconcileCorrections(
         return getCorrectionStats();
     }
 
-
-    // Remove corrections belonging to disconnected elements.
     pruneDisconnectedElements();
-
 
     const validRoots = new Set(
         affectedRoots.filter(
@@ -463,8 +496,6 @@ export function reconcileCorrections(
         )
     );
 
-
-    // No affected roots means there are no new regions to process.
     if (validRoots.size === 0) {
 
         updateStylesheet();
@@ -475,8 +506,6 @@ export function reconcileCorrections(
 
     }
 
-
-    // Select only unresolved issues inside affected regions.
     const affectedIssues = currentIssues.filter(issue => {
 
         return (
@@ -489,18 +518,11 @@ export function reconcileCorrections(
 
     });
 
-
-    // Register new corrections.
-    // Existing corrections are preserved even if their issues
-    // disappear from subsequent analysis because of our CSS.
     addCorrections(affectedIssues);
-
 
     updateStylesheet();
 
-
     correctionStats.nightShiftApplied = corrections.size;
-
 
     return getCorrectionStats();
 
@@ -511,26 +533,20 @@ export function reconcileCorrections(
 function clearActiveCorrections() {
 
     corrections.forEach((correction, element) => {
-
         restoreMarker(element, correction);
-
     });
-
 
     corrections.clear();
 
-
     correctionStyles.forEach(style => {
-
         style.remove();
-
     });
-
 
     correctionStyles.clear();
 
-
     correctionStats.nightShiftApplied = 0;
+
+    correctionStylesSuspended = false;
 
 }
 

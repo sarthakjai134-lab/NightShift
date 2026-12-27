@@ -1,4 +1,3 @@
-
 import {
     calculateCompatibilityScore
 } from "./compatibility";
@@ -7,6 +6,11 @@ import {
     captureOriginalStyles,
     compareAnalyses
 } from "../analyzer.js";
+
+import {
+    suspendCorrectionStyles,
+    resumeCorrectionStyles
+} from "../corrections/cssCorrectionEngine";
 
 
 export function startDOMMonitoring(analyzeWebsite, callback) {
@@ -29,7 +33,6 @@ export function startDOMMonitoring(analyzeWebsite, callback) {
     const DEBOUNCE_TIME = 500;
 
 
-    // Check whether an element belongs to NightShift itself
     function isNightShiftInternal(element) {
 
         let current = element;
@@ -58,7 +61,6 @@ export function startDOMMonitoring(analyzeWebsite, callback) {
     }
 
 
-    // Check whether an element should be monitored
     function isRelevantElement(element) {
 
         if (
@@ -69,25 +71,22 @@ export function startDOMMonitoring(analyzeWebsite, callback) {
         }
 
         if (
-            element.tagName === "STYLE" ||
-            element.tagName === "SCRIPT" ||
-            element.tagName === "LINK" ||
-            element.tagName === "META" ||
-            element.tagName === "NOSCRIPT"
+            [
+                "STYLE",
+                "SCRIPT",
+                "LINK",
+                "META",
+                "NOSCRIPT"
+            ].includes(element.tagName)
         ) {
             return false;
         }
 
-        if (isNightShiftInternal(element)) {
-            return false;
-        }
-
-        return true;
+        return !isNightShiftInternal(element);
 
     }
 
 
-    // Collect elements belonging to a DOM root
     function getRootElements(root) {
 
         if (!root) return [];
@@ -108,7 +107,6 @@ export function startDOMMonitoring(analyzeWebsite, callback) {
     }
 
 
-    // Observe an individual DOM root
     function observeRoot(root) {
 
         if (
@@ -140,13 +138,10 @@ export function startDOMMonitoring(analyzeWebsite, callback) {
                             continue;
                         }
 
-                        // Capture original styling immediately.
-                        // Do not defer this until the analysis batch.
                         captureOriginalStyles(node);
 
                         addedElements.add(node);
 
-                        // Discover newly inserted Shadow DOM
                         discoverAndObserve(node);
 
                     }
@@ -191,7 +186,6 @@ export function startDOMMonitoring(analyzeWebsite, callback) {
     }
 
 
-    // Discover and observe accessible open Shadow DOM roots
     function discoverAndObserve(root) {
 
         const elements = getRootElements(root);
@@ -211,7 +205,6 @@ export function startDOMMonitoring(analyzeWebsite, callback) {
     }
 
 
-    // Remove observers belonging to disconnected DOM roots
     function pruneDisconnectedObservers() {
 
         for (const [root, observer] of observers) {
@@ -237,7 +230,6 @@ export function startDOMMonitoring(analyzeWebsite, callback) {
     }
 
 
-    // Connect observers to the document and Shadow DOM
     function connectObserver() {
 
         if (
@@ -253,15 +245,9 @@ export function startDOMMonitoring(analyzeWebsite, callback) {
 
         discoverAndObserve(document.body);
 
-        console.log(
-            "NightShift: DOM Observers Connected",
-            observers.size
-        );
-
     }
 
 
-    // Cancel scheduled processing
     function cancelPendingProcessing() {
 
         clearTimeout(debounceTimer);
@@ -290,7 +276,6 @@ export function startDOMMonitoring(analyzeWebsite, callback) {
     }
 
 
-    // Disconnect all observers
     function disconnectObserver() {
 
         observers.forEach(observer => {
@@ -306,19 +291,13 @@ export function startDOMMonitoring(analyzeWebsite, callback) {
 
         removedElements = 0;
 
-        // Invalidate callbacks already scheduled
         generation++;
 
         isProcessing = false;
 
-        console.log(
-            "NightShift: DOM Observers Disconnected"
-        );
-
     }
 
 
-    // Schedule mutation processing
     function scheduleProcessing() {
 
         if (
@@ -340,7 +319,6 @@ export function startDOMMonitoring(analyzeWebsite, callback) {
     }
 
 
-    // Schedule the next processing batch
     function scheduleNextBatch(task, currentGeneration) {
 
         if (
@@ -386,7 +364,6 @@ export function startDOMMonitoring(analyzeWebsite, callback) {
     }
 
 
-    // Remove nested elements from the scan queue
     function filterNestedElements(elements) {
 
         const elementSet = new Set(elements);
@@ -416,7 +393,6 @@ export function startDOMMonitoring(analyzeWebsite, callback) {
     }
 
 
-    // Complete the current processing cycle
     function finishProcessing(currentGeneration) {
 
         if (
@@ -433,7 +409,6 @@ export function startDOMMonitoring(analyzeWebsite, callback) {
 
         pruneDisconnectedObservers();
 
-        // Process changes received during this cycle
         if (
             addedElements.size > 0 ||
             modifiedElements.size > 0 ||
@@ -445,7 +420,6 @@ export function startDOMMonitoring(analyzeWebsite, callback) {
     }
 
 
-    // Process collected DOM mutations
     function processMutations() {
 
         if (
@@ -493,7 +467,6 @@ export function startDOMMonitoring(analyzeWebsite, callback) {
         const affectedRoots = [];
 
 
-        // Process one subtree per scheduled batch
         function processBatch() {
 
             if (
@@ -513,18 +486,28 @@ export function startDOMMonitoring(analyzeWebsite, callback) {
 
                         try {
 
-                            // Analyze the original styling
                             const originalReport = analyzeWebsite(
                                 element,
                                 { styleSource: "original" }
                             );
 
 
-                            // Analyze the current styling after Dark Reader
-                            const transformedReport = analyzeWebsite(
-                                element,
-                                { styleSource: "current" }
-                            );
+                            let transformedReport;
+
+                            suspendCorrectionStyles();
+
+                            try {
+
+                                transformedReport = analyzeWebsite(
+                                    element,
+                                    { styleSource: "current" }
+                                );
+
+                            } finally {
+
+                                resumeCorrectionStyles();
+
+                            }
 
 
                             if (
@@ -538,7 +521,6 @@ export function startDOMMonitoring(analyzeWebsite, callback) {
                                     transformedReport.scannedElements || 0;
 
 
-                                // Compare both analyses
                                 const comparison = compareAnalyses(
                                     originalReport,
                                     transformedReport
@@ -573,10 +555,7 @@ export function startDOMMonitoring(analyzeWebsite, callback) {
 
                         } catch (error) {
 
-                            console.warn(
-                                "NightShift: Subtree analysis failed",
-                                error
-                            );
+                            // Keep processing other elements if one subtree fails.
 
                         }
 
@@ -585,7 +564,6 @@ export function startDOMMonitoring(analyzeWebsite, callback) {
                 }
 
 
-                // Continue in another idle period
                 if (index < filteredElements.length) {
 
                     scheduleNextBatch(
@@ -598,7 +576,6 @@ export function startDOMMonitoring(analyzeWebsite, callback) {
                 }
 
 
-                // Calculate compatibility using unresolved issues
                 const compatibility = calculateCompatibilityScore(
                     totalScanned,
                     critical,
@@ -606,7 +583,6 @@ export function startDOMMonitoring(analyzeWebsite, callback) {
                 );
 
 
-                // Generate incremental report
                 if (
                     affectedRoots.length > 0 ||
                     removedCount > 0
@@ -642,19 +618,11 @@ export function startDOMMonitoring(analyzeWebsite, callback) {
 
                         allIssues,
 
-                        // Issues before NightShift corrections
                         unresolvedIssues: allIssues,
 
-                        // Internal DOM references for correction reconciliation
                         affectedRoots
 
                     };
-
-
-                    console.log(
-                        "NightShift: Incremental Analysis Complete",
-                        report
-                    );
 
 
                     try {
@@ -663,10 +631,7 @@ export function startDOMMonitoring(analyzeWebsite, callback) {
 
                     } catch (error) {
 
-                        console.error(
-                            "NightShift: Analysis callback failed",
-                            error
-                        );
+                        // Prevent callback failures from interrupting monitoring.
 
                     }
 
@@ -674,10 +639,7 @@ export function startDOMMonitoring(analyzeWebsite, callback) {
 
             } catch (error) {
 
-                console.error(
-                    "NightShift: Mutation processing failed",
-                    error
-                );
+                // Prevent mutation processing errors from stopping monitoring.
 
             }
 
@@ -686,13 +648,11 @@ export function startDOMMonitoring(analyzeWebsite, callback) {
         }
 
 
-        // Start processing
         processBatch();
 
     }
 
 
-    // Handle page restoration
     function handlePageShow() {
 
         if (isActive) return;
@@ -704,7 +664,6 @@ export function startDOMMonitoring(analyzeWebsite, callback) {
     }
 
 
-    // Handle page navigation
     function handlePageHide() {
 
         if (!isActive) return;
@@ -716,7 +675,6 @@ export function startDOMMonitoring(analyzeWebsite, callback) {
     }
 
 
-    // Initial connection
     connectObserver();
 
 
@@ -732,7 +690,6 @@ export function startDOMMonitoring(analyzeWebsite, callback) {
     );
 
 
-    // Cleanup function
     return function stopDOMMonitoring() {
 
         isActive = false;
