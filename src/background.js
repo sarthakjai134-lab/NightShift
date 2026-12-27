@@ -1,46 +1,72 @@
-chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
-    if (message.type !== "FETCH_RESOURCE") {
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    
+
+    if (message?.type !== "FETCH_RESOURCE") {
         return;
     }
 
-    console.log("Fetching resource:", message.url);
-
-    const url = new URL(message.url);
-
-    if (!["http:", "https:"].includes(url.protocol)) {
+    // Accept requests only from this extension's content scripts.
+    if (
+        sender.id !== chrome.runtime.id ||
+        !sender.tab ||
+        typeof message.url !== "string"
+    ) {
         sendResponse({
             success: false,
-            error: "Unsupported URL protocol"
+            error: "Unauthorized or invalid request"
         });
 
         return;
     }
 
+    let url;
+
+    try {
+        url = new URL(message.url);
+
+        if (!["http:", "https:"].includes(url.protocol)) {
+            throw new Error("Unsupported URL protocol");
+        }
+
+    } catch (error) {
+        sendResponse({
+            success: false,
+            error: error.message
+        });
+
+        return;
+    }
+    
     fetch(url.href)
         .then(async (response) => {
-
-            console.log("Fetch successful:", response.status);
-
+            
             const body = await response.text();
+            
 
-            sendResponse({
+            const payload = {
                 success: true,
-                body: body,
+                body,
                 status: response.status,
+                statusText: response.statusText,
+                ok: response.ok,
                 headers: [...response.headers.entries()]
-            });
+            };
+
+            
+
+            sendResponse(payload);
+
+           
 
         })
         .catch((error) => {
-
-            console.error("Fetch failed:", error);
+            
 
             sendResponse({
                 success: false,
-                error: error.message
+                error: error.message || String(error)
             });
-
         });
 
     return true;
