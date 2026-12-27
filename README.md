@@ -10,6 +10,35 @@ The goal is to make dark mode more adaptable, consistent, and reliable across di
 
 ---
 
+## 📥 Download & Installation
+
+### Download NightShift
+
+Get the latest release of NightShift:
+
+[**⬇️ Download NightShift v1.0.0**](https://github.com/sarthakjai134-lab/NightShift/releases/download/v1.0.0/NightShift-v1.0.0.zip)
+
+Alternatively, visit the [GitHub Releases](https://github.com/sarthakjai134-lab/NightShift/releases) page to explore available versions.
+
+### Installation
+
+NightShift can be installed manually in Google Chrome or Brave.
+
+1. Download the ZIP file from the link above.
+2. Extract the downloaded ZIP file to a folder on your computer.
+3. Open your browser's extensions page:
+   - **Chrome:** `chrome://extensions/`
+   - **Brave:** `brave://extensions/`
+4. Enable **Developer mode**.
+5. Click **Load unpacked**.
+6. Select the extracted folder containing `manifest.json`.
+
+That's it! NightShift is now installed.
+
+**Tip:** Pin NightShift to your browser toolbar for quick access.
+
+> **Note:** This is a manually installed unpacked extension. Developer mode must remain enabled for it to work. To update NightShift, download and extract the latest release, then load the updated folder or replace the existing installation.
+
 ## ✨ Features
 
 ### 🌑 Intelligent Dark Mode
