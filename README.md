@@ -16,7 +16,7 @@ The goal is to make dark mode more adaptable, consistent, and reliable across di
 
 Get the latest release of NightShift:
 
-[**⬇️ Download NightShift v1.0.0**](https://github.com/sarthakjai134-lab/NightShift/releases/download/v1.0.0/NightShift-v1.0.0.zip)
+[⬇️ Download NightShift v1.0.0](https://github.com/sarthakjai134-lab/NightShift/releases/download/v1.0.0/NightShift-v1.0.0.zip.zip)
 
 Alternatively, visit the [GitHub Releases](https://github.com/sarthakjai134-lab/NightShift/releases) page to explore available versions.
 
