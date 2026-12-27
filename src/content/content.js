@@ -123,12 +123,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
 
     if (message.type === "ANALYZE_WEBSITE") {
+    const report = analyzeWebsite();
 
-        const report = analyzeWebsite();
+    console.log("FULL ANALYSIS REPORT:", {
+        critical: report.critical,
+        warnings: report.warnings,
+        testElement: report.elements.filter(
+            el => el.selector === "#nightshift-issue-test"
+        )
+    });
 
-        sendResponse(report);
-
-        return;
-    }
+    sendResponse(report);
+}
 
 });

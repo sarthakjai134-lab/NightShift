@@ -10,6 +10,8 @@ function App() {
 
     const [settings, setSettings] = useState(DEFAULT_SETTINGS);
     const [status, setStatus] = useState("Loading...");
+    const [analysis, setAnalysis] = useState(null);
+    const [isAnalyzing, setIsAnalyzing] = useState(false);
 
     const tabId = useRef(null);
     const storageKey = useRef(null);
@@ -61,6 +63,11 @@ function App() {
                     type: "APPLY_SETTINGS",
                     settings: savedSettings
                 });
+                const report = await chrome.tabs.sendMessage(tab.id, {
+                    type: "ANALYZE_WEBSITE"
+                });
+
+                setAnalysis(report);
 
                 setStatus("Ready");
 
@@ -147,7 +154,22 @@ function App() {
         commitSettings(settingsRef.current);
 
     }
+    async function refreshAnalysis() {
+        try {
+            setIsAnalyzing(true);
 
+            const report = await chrome.tabs.sendMessage(tabId.current, {
+                type: "ANALYZE_WEBSITE"
+            });
+
+            setAnalysis(report);
+        } catch (error) {
+            console.error("Analysis failed:", error);
+            setStatus("Unable to refresh analysis");
+        } finally {
+            setIsAnalyzing(false);
+        }
+    }
 
     return (
 
@@ -253,6 +275,112 @@ function App() {
                 onKeyUp={flushSettings}
                 style={{ width: "100%" }}
             />
+            {/* Website Analysis */}
+
+            <div style={{
+                marginTop: "25px",
+                padding: "12px",
+                background: "#292d36",
+                borderRadius: "8px"
+            }}>
+
+                <h3 style={{ marginTop: 0 }}>
+                    Website Compatibility
+                </h3>
+
+                {analysis ? (
+                    <>
+                        <h2 style={{
+                            color: analysis.compatibilityScore >= 75
+                                ? "#7bd88f"
+                                : "#ffbd69"
+                        }}>
+                            {analysis.compatibilityScore}/100
+                        </h2>
+
+                        <p>
+                            Status: {analysis.compatibilityStatus}
+                        </p>
+
+                        <p>
+                            Scanned: {analysis.scannedElements}
+                        </p>
+
+                        <p>
+                            Detected Issues: {analysis.detectedIssues}
+                        </p>
+
+                        <p style={{ color: "#ff6b6b" }}>
+                            Critical: {analysis.critical}
+                        </p>
+
+                        <p style={{ color: "#ffbd69" }}>
+                            Warnings: {analysis.warnings}
+                        </p>
+                        {analysis.elements?.length > 0 && (
+                            <div style={{
+                                marginTop: "15px",
+                                borderTop: "1px solid #444",
+                                paddingTop: "10px",
+                                textAlign: "left"
+                            }}>
+                                <h4>Detected Issues</h4>
+
+                                {analysis.elements.map((issue, index) => (
+                                    <div key={index} style={{
+                                        padding: "8px",
+                                        marginBottom: "8px",
+                                        background: "#20232b",
+                                        borderRadius: "5px",
+                                        fontSize: "12px"
+                                    }}>
+                                        <p>
+                                            {issue.reason}
+                                        </p>
+
+                                        <p style={{ color: "#aaa" }}>
+                                            Type: {issue.type}
+                                        </p>
+
+                                        <p style={{
+                                            color: issue.severity === "critical"
+                                                ? "#ff6b6b"
+                                                : "#ffbd69"
+                                        }}>
+                                            Severity: {issue.severity}
+                                        </p>
+
+                                        <p style={{ color: "#888", wordBreak: "break-all" }}>
+                                            {issue.selector}
+                                        </p>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                        <button
+                            onClick={refreshAnalysis}
+                            disabled={isAnalyzing}
+                            style={{
+                                width: "100%",
+                                padding: "10px",
+                                marginTop: "12px",
+                                background: "#7c83fd",
+                                color: "white",
+                                border: "none",
+                                borderRadius: "6px",
+                                cursor: "pointer"
+                            }}
+                        >
+                            {isAnalyzing ? "Analyzing..." : "Refresh Analysis"}
+                        </button>
+                    </>
+                ) : (
+                    <p style={{ color: "#999" }}>
+                        Analysis unavailable
+                    </p>
+                )}
+
+            </div>
 
 
             <p style={{

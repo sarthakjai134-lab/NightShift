@@ -23,16 +23,23 @@ export function analyzeWebsite(root = document.body) {
         ? root.querySelectorAll("*")
         : [root, ...root.querySelectorAll("*")];
 
+    const priorityElements = root === document.body
+        ? [...root.querySelectorAll("[id^='nightshift-']")]
+        : [];
+
+    const scanElements = root === document.body
+        ? [...new Set([...priorityElements, ...elements])]
+        : elements;
+
     const issues = [];
 
     let scannedElements = 0;
 
-    for (const element of elements) {
+    for (const element of scanElements) {
 
         if (scannedElements >= 2500) break;
 
         const style = getComputedStyle(element);
-
         const rect = element.getBoundingClientRect();
 
         if (
@@ -55,7 +62,6 @@ export function analyzeWebsite(root = document.body) {
         if (background.a < 0.1) continue;
 
         const luminance = getLuminance(background);
-
         const contrast = getContrastRatio(background, textColor);
 
         const type = classifyElement(element);
@@ -65,6 +71,8 @@ export function analyzeWebsite(root = document.body) {
             luminance,
             contrast
         );
+
+        
 
         if (issue) {
             issues.push({
@@ -112,8 +120,6 @@ export function analyzeWebsite(root = document.body) {
         compatibilityScore: compatibility.score,
         compatibilityStatus: compatibility.status,
         elements: issues.slice(0, 30)
-
     };
-
 }
 
